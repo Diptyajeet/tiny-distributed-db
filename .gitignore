@@ -1,0 +1,10 @@
+/bin/
+/dist/
+/data/
+/web/tinydb.wasm
+/web/wasm_exec.js
+*.exe
+*.test
+*.out
+*.prof
+.claude/
