@@ -6,13 +6,13 @@
 - [x] 2 Raft and simulator
 - [x] 3 Transactions
 - [x] 4 SQL
-- [ ] 5 Real cluster
-- [ ] 6 Chaos and benchmarks
+- [x] 5 Real cluster
+- [x] 6 Chaos and benchmarks
 - [ ] 7 Browser demo
 - [ ] 8 Publish
 
-**Current task:** Phase 5, Docker Compose check.
-**Next step:** Phase 6, chaos tests and benchmarks.
+**Current task:** Phase 7, browser demo.
+**Next step:** `cmd/wasm`, then `web/`.
 
 ## Known bugs
 None.

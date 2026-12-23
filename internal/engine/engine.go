@@ -378,7 +378,12 @@ func (e *Engine) Commit(id uint64, req Request, reply []byte, done Done) {
 			if err == nil {
 				err = r.Err()
 			}
-			if errors.Is(err, mvcc.ErrNotApplied) {
+			switch {
+			case errors.Is(err, ErrAborted):
+				// Another entry took the probe's place. That says nothing
+				// about the commit it was asking about.
+				err = ErrUnknown
+			case errors.Is(err, mvcc.ErrNotApplied):
 				err = ErrAborted
 			}
 			if err != nil {

@@ -29,3 +29,10 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
       - run: go test -race -timeout 20m ./...
+  simulate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go test ./internal/sim -run "^TestChaosSeeds$" -seeds 1000 -start 1000000 -timeout 15m -v

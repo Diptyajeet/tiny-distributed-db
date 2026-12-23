@@ -159,3 +159,37 @@ func TestFailedStatementKeepsTransaction(t *testing.T) {
 		t.Fatalf("a failed statement left its writes behind: %q", o.reply)
 	}
 }
+
+// A probe that never commits says nothing about the transaction it asked
+// about. Chaos seed 841 found the engine reporting such a transaction as
+// aborted after it had committed, so the client ran it twice.
+func TestReplacedProbeIsNotAnAbort(t *testing.T) {
+	c, old := engineCluster(t)
+	var session uint64
+	c.call(old, func(e *engine.Engine, d engine.Done) {
+		e.NewSession(func(id uint64, err error) { session = id; d(nil, err) })
+	})
+	id := c.mustBegin(t, old)
+	c.call(old, func(e *engine.Engine, d engine.Done) { e.Do(id, put("k", "v"), d) })
+	req := engine.Request{Session: session, Seq: 1}
+	if o := c.call(old, func(e *engine.Engine, d engine.Done) { e.Commit(id, req, []byte("stored"), d) }); o.err != nil {
+		t.Fatal(o.err)
+	}
+	// The reply is lost, and so is the leader's link. It still accepts the
+	// retry, but a new leader writes something else at the probe's index.
+	c.Partition([]uint64{old.ID}, []uint64{old.ID%3 + 1, (old.ID+1)%3 + 1})
+	var retry outcome
+	old.E.Commit(id, req, nil, retry.done)
+	c.Process(old)
+	c.Run(2 * time.Second)
+	c.Heal()
+	if !c.RunUntil(5*time.Second, func() bool { return retry.ok }) {
+		t.Fatal("no answer")
+	}
+	if !errors.Is(retry.err, engine.ErrUnknown) {
+		t.Fatalf("got %v, want ErrUnknown", retry.err)
+	}
+	if o := c.call(c.Leader(), func(e *engine.Engine, d engine.Done) { e.Commit(id, req, nil, d) }); o.err != nil || string(o.reply) != "stored" {
+		t.Fatalf("asking the new leader: %+v", o)
+	}
+}

@@ -33,7 +33,7 @@ Each entry: what, why, alternatives.
 **What:** an autocommit write also fails if any key or range it read has changed, and is then retried automatically. **Why:** the statement takes effect at one point in the log, which makes it linearizable even when it reads many rows. Explicit transactions keep plain snapshot isolation. **Alternatives:** snapshot isolation for both, which allows anomalies between single statements.
 
 ## 11. An uncertain COMMIT is resolved through the log
-**What:** a retried `COMMIT` for a transaction this leader does not know proposes a probe instead of reading state. **Why:** the first attempt may still be in the log. A read could finish before it and wrongly report an abort. Found in review, now covered by `TestRetriedCommitIsNotFalselyAborted`. **Alternatives:** wait for all pending entries first.
+**What:** a retried `COMMIT` for a transaction this leader does not know proposes a probe instead of reading state. **Why:** the first attempt may still be in the log. A read could finish before it and wrongly report an abort. Found in review, now covered by `TestRetriedCommitIsNotFalselyAborted`. A probe that is itself overwritten by a new leader proves nothing, so it answers "unknown" and the client asks again. The first version said "aborted", and chaos seed 841 showed a client running a committed transfer twice. **Alternatives:** wait for all pending entries first.
 
 ## 12. Every table needs a PRIMARY KEY
 **What:** `CREATE TABLE` without one is an error. **Why:** hidden row IDs need a shared counter, which would make every pair of concurrent inserts conflict. **Alternatives:** random hidden IDs.
