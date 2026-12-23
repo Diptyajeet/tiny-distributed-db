@@ -218,12 +218,7 @@ func (n *Node) becomeLeader() {
 func (n *Node) appendLocal(data []byte) uint64 {
 	i := n.log.last() + 1
 	n.log.entries = append(n.log.entries, Entry{Term: n.term, Index: i, Data: data})
-	for _, id := range n.peers {
-		if id != n.id {
-			n.sendAppend(id, false)
-		}
-	}
-	return i
+	return i // Ready sends it, batched with its neighbours
 }
 
 // Propose appends data to the leader's log and returns its position. The
@@ -491,6 +486,13 @@ func (n *Node) Ready() Ready {
 		panic("raft: Ready called before Persisted")
 	}
 	n.inReady = true
+	if n.role == Leader {
+		for _, id := range n.peers {
+			if id != n.id {
+				n.sendAppend(id, false)
+			}
+		}
+	}
 	rd := Ready{Snapshot: n.snapshot, Messages: n.msgs, Reads: n.outReads}
 	n.snapshot, n.msgs, n.outReads = nil, nil, nil
 	if hs := (HardState{n.term, n.vote}); hs != n.saved {

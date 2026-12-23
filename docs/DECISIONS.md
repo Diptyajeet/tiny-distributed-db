@@ -16,3 +16,12 @@ Each entry: what, why, alternatives.
 
 ## 5. A failed fsync is fatal
 **What:** after any failed write or sync the database refuses reads and writes until reopened. **Why:** the kernel may discard dirty pages after a failed fsync, so a later success proves nothing. **Alternatives:** retry, which can lose data silently.
+
+## 6. One storage engine per node for both the Raft log and the data
+**What:** log entries, vote, applied index and table data are key ranges in a single LSM tree. **Why:** one WAL orders everything, so applying a command and advancing the applied index is one atomic batch and needs no extra fsync. **Alternatives:** a separate Raft log file, which is faster but needs careful cross-file recovery.
+
+## 7. `internal/replica` drives Raft for both server and simulator
+**What:** the code that persists, sends and applies is shared, not just the Raft core. **Why:** ordering bugs live in this layer, so the simulator must exercise it. **Alternatives:** separate loops in the server and simulator.
+
+## 8. Snapshots are sent whole
+**What:** a snapshot is one message holding all data, installed as one batch. **Why:** atomic and simple. **Alternatives:** chunked transfer, needed for data that does not fit in memory. Listed as a limitation.

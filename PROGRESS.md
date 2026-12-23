@@ -3,7 +3,7 @@
 ## Phases
 - [x] 0 Setup
 - [x] 1 Storage engine
-- [ ] 2 Raft and simulator
+- [x] 2 Raft and simulator
 - [ ] 3 Transactions
 - [ ] 4 SQL
 - [ ] 5 Real cluster
@@ -11,8 +11,8 @@
 - [ ] 7 Browser demo
 - [ ] 8 Publish
 
-**Current task:** Phase 2, Raft core.
-**Next step:** deterministic simulator with safety checks.
+**Current task:** Phase 3, MVCC store and transaction engine.
+**Next step:** SQL.
 
 ## Known bugs
 None.
