@@ -1,8 +1,8 @@
 # Progress
 
 ## Phases
-- [ ] 0 Setup
-- [ ] 1 Storage engine
+- [x] 0 Setup
+- [x] 1 Storage engine
 - [ ] 2 Raft and simulator
 - [ ] 3 Transactions
 - [ ] 4 SQL
@@ -11,8 +11,8 @@
 - [ ] 7 Browser demo
 - [ ] 8 Publish
 
-**Current task:** Phase 0, confirm push access and green CI.
-**Next step:** storage engine.
+**Current task:** Phase 2, Raft core.
+**Next step:** deterministic simulator with safety checks.
 
 ## Known bugs
 None.
