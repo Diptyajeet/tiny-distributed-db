@@ -34,6 +34,8 @@ flowchart TB
 
 ## Quick start
 
+Ready-made programs for Linux, macOS and Windows are on the [releases page](https://github.com/Diptyajeet/tiny-distributed-db/releases). To build it yourself, read on.
+
 You need [Go](https://go.dev/dl/) 1.27.5 or later. On Windows, run these in Git Bash.
 
 ```sh
