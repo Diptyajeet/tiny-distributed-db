@@ -51,7 +51,7 @@ func shell(args []string, in io.Reader, out io.Writer) error {
 
 // script stops at the first error, rolling back any open transaction.
 func (s *session) script(src string) error {
-	stmts, rest := splitStatements(src)
+	stmts, rest := sql.Split(src)
 	if strings.TrimSpace(rest) != "" {
 		stmts = append(stmts, rest)
 	}
@@ -111,7 +111,7 @@ func (s *session) interactive(in io.Reader) {
 			}
 		}
 		var stmts []string
-		stmts, buf = splitStatements(buf + line)
+		stmts, buf = sql.Split(buf + line)
 		for _, st := range stmts {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 			err := s.run(ctx, st)
@@ -189,35 +189,4 @@ func (s *session) run(ctx context.Context, src string) error {
 	}
 	fmt.Fprint(s.out, r.Format())
 	return nil
-}
-
-// splitStatements cuts src at semicolons that are not inside quotes or
-// comments, and returns what follows the last one.
-func splitStatements(src string) (stmts []string, rest string) {
-	start := 0
-	for i := 0; i < len(src); i++ {
-		end := ""
-		switch {
-		case src[i] == '\'' || src[i] == '"':
-			end = src[i : i+1]
-		case strings.HasPrefix(src[i:], "--"):
-			end = "\n"
-		case strings.HasPrefix(src[i:], "/*"):
-			end = "*/"
-			i++
-		case src[i] == ';':
-			if st := src[start:i]; strings.TrimSpace(st) != "" {
-				stmts = append(stmts, strings.TrimLeft(st, " \t\r\n"))
-			}
-			start = i + 1
-		}
-		if end != "" {
-			n := strings.Index(src[i+1:], end)
-			if n < 0 {
-				break
-			}
-			i += n + len(end)
-		}
-	}
-	return stmts, src[start:]
 }

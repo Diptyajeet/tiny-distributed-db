@@ -8,11 +8,11 @@
 - [x] 4 SQL
 - [x] 5 Real cluster
 - [x] 6 Chaos and benchmarks
-- [ ] 7 Browser demo
+- [x] 7 Browser demo
 - [ ] 8 Publish
 
-**Current task:** Phase 7, browser demo.
-**Next step:** `cmd/wasm`, then `web/`.
+**Current task:** Phase 8, publishing and documentation.
+**Next step:** write the docs, then the critical review, then tag v0.1.0.
 
 ## Known bugs
 None.

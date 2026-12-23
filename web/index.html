@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tiny-distributed-db: a database cluster in your browser</title>
+<meta name="description" content="Watch five database nodes elect leaders, replicate writes and survive crashes. The real Go code, compiled to WebAssembly.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='3' r='3' fill='%23c77700'/><circle cx='3' cy='12' r='3' fill='%234a6078'/><circle cx='13' cy='12' r='3' fill='%234a6078'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>tiny-distributed-db</h1>
+  <p>Five database nodes keep one set of tables in sync. Break them and see what survives.</p>
+  <p class="note"><strong>This is a simulation inside this browser tab.</strong> There are no real servers: the network, clocks and disks are simulated. The Raft, transaction and SQL code is the same Go code that real nodes run, compiled to WebAssembly. <a href="https://github.com/Diptyajeet/tiny-distributed-db">Source and documentation</a></p>
+</header>
+
+<main>
+  <p id="loading" role="status">Loading the database (about 2 MB)…</p>
+  <noscript>This demo needs JavaScript and WebAssembly.</noscript>
+
+  <div id="app" hidden>
+    <section class="tours" aria-labelledby="tours-h">
+      <h2 id="tours-h">Guided tours</h2>
+      <div class="row">
+        <button type="button" data-tour="crash">Leader crash</button>
+        <button type="button" data-tour="split">Network split</button>
+        <button type="button" data-tour="conflict">Write conflict</button>
+      </div>
+      <div id="guide" hidden>
+        <h3 id="guide-title"></h3>
+        <div aria-live="polite">
+          <p id="guide-text"></p>
+          <p id="guide-then"></p>
+        </div>
+        <button type="button" id="next" class="primary">Next</button>
+      </div>
+    </section>
+
+    <div class="columns">
+      <section class="cluster" aria-labelledby="cluster-h">
+        <h2 id="cluster-h">Cluster</h2>
+        <svg id="net" viewBox="0 0 400 330" role="img" aria-label="Five nodes and the messages between them"></svg>
+        <ul class="legend">
+          <li><i class="dot vote"></i>vote</li>
+          <li><i class="dot append"></i>log entries</li>
+          <li><i class="dot beat"></i>heartbeat</li>
+          <li><i class="dot snapshot"></i>snapshot</li>
+          <li><i class="x">✕</i>lost</li>
+        </ul>
+        <div class="row" role="group" aria-label="Clock">
+          <button type="button" id="pause">Pause</button>
+          <button type="button" id="step">Step</button>
+          <label>Speed <select id="speed">
+            <option value="0.05">Slow</option>
+            <option value="0.2" selected>Normal</option>
+            <option value="0.8">Fast</option>
+          </select></label>
+          <output id="clock"></output>
+        </div>
+        <div class="row" role="group" aria-label="Network">
+          <button type="button" id="split">Split the network</button>
+          <button type="button" id="heal">Heal the network</button>
+        </div>
+        <form class="row" id="seed-form">
+          <label>Seed <input id="seed" inputmode="numeric" pattern="[0-9]{1,15}" required autocomplete="off"></label>
+          <button>Start over</button>
+          <button type="button" id="replay">Replay my actions</button>
+        </form>
+        <p class="hint">The seed decides every delay and election timeout. The same seed and the same actions always give the same run.</p>
+      </section>
+
+      <section class="logs" aria-labelledby="logs-h">
+        <h2 id="logs-h">Nodes and their logs</h2>
+        <div id="nodes"></div>
+        <p class="hint">Each column is one position in the log, coloured by the term of the leader that wrote it. A filled box is committed as far as that node knows. An outlined box could still be replaced. <b>E</b> election, <b>S</b> new session, <b>W</b> write, <b>P</b> a client asking what happened to its commit.</p>
+        <h2>What happened</h2>
+        <ol id="events" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="Event list"></ol>
+      </section>
+    </div>
+
+    <section aria-labelledby="sql-h">
+      <h2 id="sql-h">SQL</h2>
+      <div class="sessions" id="sessions"></div>
+    </section>
+  </div>
+</main>
+<script src="wasm_exec.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

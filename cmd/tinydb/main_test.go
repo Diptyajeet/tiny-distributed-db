@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -320,15 +319,5 @@ func TestShellAndAPI(t *testing.T) {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("metrics lack %q", want)
 		}
-	}
-}
-
-func TestSplitStatements(t *testing.T) {
-	got, rest := splitStatements("a 'x;''y'; /* ; */ b;\n c -- ;\n d")
-	if !slices.Equal(got, []string{"a 'x;''y'", "/* ; */ b"}) || rest != "\n c -- ;\n d" {
-		t.Fatalf("%q %q", got, rest)
-	}
-	if got, rest := splitStatements("select 'open;"); len(got) != 0 || rest != "select 'open;" {
-		t.Fatalf("%q %q", got, rest)
 	}
 }

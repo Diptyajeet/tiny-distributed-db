@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
       - run: go test -race -timeout 20m ./...
+  # A thousand mixed runs of SQL, crashes and partitions on every push. The
+  # nightly workflow runs many more.
   simulate:
     runs-on: ubuntu-latest
     steps:

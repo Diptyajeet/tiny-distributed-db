@@ -32,6 +32,8 @@ type Config struct {
 	Nodes       int
 	Net         Network
 	KeepEntries uint64
+	// Zero means Raft's defaults.
+	ElectionTicks, HeartbeatTicks int
 	// NewSM builds a custom state machine. If nil, nodes run the real
 	// transaction engine.
 	NewSM func(*storage.DB) (replica.StateMachine, error)
@@ -179,7 +181,7 @@ func (c *Cluster) Restart(n *Node) {
 		peers = append(peers, uint64(i+1))
 	}
 	cfg := replica.Config{ID: n.ID, Peers: peers, Dir: "db", Storage: c.storageOptions(n.fs), NewSM: c.cfg.NewSM,
-		Rand: c.Rand.Intn, KeepEntries: c.cfg.KeepEntries}
+		Rand: c.Rand.Intn, KeepEntries: c.cfg.KeepEntries, ElectionTicks: c.cfg.ElectionTicks, HeartbeatTicks: c.cfg.HeartbeatTicks}
 	if c.check != nil {
 		cfg.OnReady = func(rd *raft.Ready) { c.check.ready(n, rd) }
 	}

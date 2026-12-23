@@ -186,3 +186,22 @@ func (r Result) Err() error {
 	}
 	return fmt.Errorf("%w (status %d)", errMalformed, r.Status)
 }
+
+// Describe names an encoded command for people. Empty data is Raft's own
+// entry, which a leader appends when elected.
+func Describe(data []byte) string {
+	if len(data) == 0 {
+		return "election"
+	}
+	switch data[0] {
+	case cmdTxn:
+		return "write"
+	case cmdSession:
+		return "session"
+	case cmdGC:
+		return "cleanup"
+	case cmdProbe:
+		return "probe"
+	}
+	return "unknown"
+}
