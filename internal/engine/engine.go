@@ -24,8 +24,11 @@ var (
 	// ErrUnknown means the commit may or may not have happened. Retrying with
 	// the same session and sequence number is safe.
 	ErrUnknown = errors.New("outcome unknown: leadership changed during commit; retry with the same request id")
-	ErrBusy    = errors.New("transaction is already running a statement")
-	ErrTooBig  = errors.New("transaction is too large")
+	// ErrLost answers a repeated COMMIT that carries no session. The first
+	// attempt may have committed, so it is not safe to start over.
+	ErrLost   = errors.New("transaction not found: an earlier COMMIT may have succeeded; send COMMIT with a session and seq to get a definite answer")
+	ErrBusy   = errors.New("transaction is already running a statement")
+	ErrTooBig = errors.New("transaction is too large")
 )
 
 // MaxTxnBytes bounds a transaction's buffered writes.
@@ -370,7 +373,7 @@ func (e *Engine) Commit(id uint64, req Request, reply []byte, done Done) {
 	t := e.txns[id]
 	if t == nil {
 		if req.Session == 0 {
-			done(nil, ErrAborted)
+			done(nil, ErrLost)
 			return
 		}
 		// An earlier attempt at this same commit may still be in the log.

@@ -64,9 +64,15 @@ func (n *Node) handler() http.Handler {
 
 // jsonOnly stops web pages from using a visitor's browser to reach a database
 // on localhost. A page cannot send this content type to another origin without
-// a preflight request, which this server never approves.
+// a preflight request, which this server never approves. A page whose own host
+// name resolves to this address needs no preflight, but browsers add an Origin
+// header to every POST, and real clients do not.
 func jsonOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != "" {
+			writeJSON(w, http.StatusForbidden, &Error{Message: "requests from web pages are not allowed", Code: "bad_request"})
+			return
+		}
 		if t, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); t != "application/json" {
 			writeJSON(w, http.StatusUnsupportedMediaType, &Error{Message: "Content-Type must be application/json", Code: "bad_request"})
 			return
@@ -89,6 +95,7 @@ var codes = []struct {
 	{engine.ErrNotLeader, "not_leader", http.StatusServiceUnavailable},
 	{engine.ErrAborted, "aborted", http.StatusConflict},
 	{engine.ErrUnknown, "unknown_outcome", http.StatusServiceUnavailable},
+	{engine.ErrLost, "unknown_outcome", http.StatusConflict},
 	{engine.ErrBusy, "busy", http.StatusConflict},
 	{engine.ErrTooBig, "too_large", http.StatusRequestEntityTooLarge},
 	{mvcc.ErrConflict, "conflict", http.StatusConflict},
@@ -236,8 +243,9 @@ func (n *Node) plan(st sql.Stmt, q Request) (kind string, run func(done func(rep
 		if q.Txn == 0 {
 			return "commit", usage("no transaction is open")
 		}
+		// The idle sweep forgets transactions that have ended. Forgetting one
+		// here would leak it if the engine answers ErrBusy.
 		return "commit", func(done func(reply)) {
-			delete(n.idle, q.Txn)
 			n.eng.Commit(q.Txn, req, message("transaction committed"), finish(done))
 		}
 	case *sql.Rollback:
@@ -245,7 +253,6 @@ func (n *Node) plan(st sql.Stmt, q Request) (kind string, run func(done func(rep
 			return "rollback", usage("no transaction is open")
 		}
 		return "rollback", func(done func(reply)) {
-			delete(n.idle, q.Txn)
 			done(reply{body: message("transaction rolled back"), err: n.eng.Rollback(q.Txn)})
 		}
 	}

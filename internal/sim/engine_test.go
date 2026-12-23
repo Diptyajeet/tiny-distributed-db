@@ -193,3 +193,20 @@ func TestReplacedProbeIsNotAnAbort(t *testing.T) {
 		t.Fatalf("asking the new leader: %+v", o)
 	}
 }
+
+// Without a session nobody can say what happened to an earlier COMMIT, so the
+// answer must not claim that starting over is safe.
+func TestCommitWithoutSessionAdmitsUncertainty(t *testing.T) {
+	c, l := engineCluster(t)
+	id := c.mustBegin(t, l)
+	c.call(l, func(e *engine.Engine, d engine.Done) { e.Do(id, put("k", "v"), d) })
+	commit := func() *outcome {
+		return c.call(l, func(e *engine.Engine, d engine.Done) { e.Commit(id, engine.Request{}, nil, d) })
+	}
+	if o := commit(); o.err != nil {
+		t.Fatal(o.err)
+	}
+	if o := commit(); o.err == nil || engine.Retryable(o.err) {
+		t.Fatalf("a repeated COMMIT that had succeeded got %v, which invites a second run", o.err)
+	}
+}

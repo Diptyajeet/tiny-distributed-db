@@ -7,6 +7,9 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -70,6 +73,11 @@ func Start(cfg Config) (*Node, error) {
 		raftLn.Close()
 		return nil, err
 	}
+	if err := claim(cfg.Dir, cfg.ID); err != nil {
+		raftLn.Close()
+		httpLn.Close()
+		return nil, err
+	}
 	eng, err := engine.Open(replica.Config{
 		ID: cfg.ID, Peers: cfg.Cluster.ids(), Dir: cfg.Dir, Rand: rand.IntN, KeepEntries: cfg.KeepEntries,
 		Storage: storage.Options{},
@@ -100,6 +108,25 @@ func Start(cfg Config) (*Node, error) {
 	go n.http.Serve(httpLn)
 	cfg.Logf("node %d: raft on %s, http on %s, data in %s, applied index %d", cfg.ID, raftLn.Addr(), httpLn.Addr(), cfg.Dir, eng.R.Applied())
 	return n, nil
+}
+
+// claim ties a data directory to one node. Running another node on it would
+// let a single disk vote twice.
+func claim(dir string, id uint64) error {
+	name, want := filepath.Join(dir, "NODE"), fmt.Sprintf("%d\n", id)
+	b, err := os.ReadFile(name)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(name, []byte(want), 0o644)
+	case err != nil:
+		return err
+	case len(b) > 0 && string(b) != want: // empty after a badly timed crash
+		return fmt.Errorf("data directory %s belongs to node %s, not node %d", dir, strings.TrimSpace(string(b)), id)
+	}
+	return nil
 }
 
 // post runs fn on the loop goroutine. It fails if the node stops first.
