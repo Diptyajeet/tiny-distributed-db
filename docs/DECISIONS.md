@@ -25,3 +25,12 @@ Each entry: what, why, alternatives.
 
 ## 8. Snapshots are sent whole
 **What:** a snapshot is one message holding all data, installed as one batch. **Why:** atomic and simple. **Alternatives:** chunked transfer, needed for data that does not fit in memory. Listed as a limitation.
+
+## 9. Clients register sessions explicitly
+**What:** a client asks for a session ID, then numbers its writes. Results are stored in replicated state, at most 10,000 sessions, oldest dropped first. **Why:** a retry after eviction gets an error instead of being applied twice. **Alternatives:** client-chosen IDs, where an evicted client is indistinguishable from a new one.
+
+## 10. Single statements validate what they read
+**What:** an autocommit write also fails if any key or range it read has changed, and is then retried automatically. **Why:** the statement takes effect at one point in the log, which makes it linearizable even when it reads many rows. Explicit transactions keep plain snapshot isolation. **Alternatives:** snapshot isolation for both, which allows anomalies between single statements.
+
+## 11. An uncertain COMMIT is resolved through the log
+**What:** a retried `COMMIT` for a transaction this leader does not know proposes a probe instead of reading state. **Why:** the first attempt may still be in the log. A read could finish before it and wrongly report an abort. Found in review, now covered by `TestRetriedCommitIsNotFalselyAborted`. **Alternatives:** wait for all pending entries first.

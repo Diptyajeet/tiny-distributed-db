@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Diptyajeet/tiny-distributed-db/internal/engine"
 	"github.com/Diptyajeet/tiny-distributed-db/internal/raft"
 	"github.com/Diptyajeet/tiny-distributed-db/internal/replica"
 	"github.com/Diptyajeet/tiny-distributed-db/internal/storage"
@@ -31,7 +32,9 @@ type Config struct {
 	Nodes       int
 	Net         Network
 	KeepEntries uint64
-	NewSM       func(*storage.DB) (replica.StateMachine, error)
+	// NewSM builds a custom state machine. If nil, nodes run the real
+	// transaction engine.
+	NewSM func(*storage.DB) (replica.StateMachine, error)
 	// NoChecks turns the safety checker off, for the browser demo.
 	NoChecks bool
 }
@@ -40,6 +43,7 @@ type Config struct {
 type Node struct {
 	ID    uint64
 	R     *replica.Replica // nil while crashed
+	E     *engine.Engine   // nil while crashed, or with a custom state machine
 	fs    *storage.MemFS
 	epoch int // increments at each crash, cancelling its timers
 }
@@ -80,6 +84,8 @@ type Cluster struct {
 	// OnSend observes a message put on the wire, and OnDrop one that is lost.
 	OnSend func(m raft.Message, arrives time.Duration)
 	OnDrop func(m raft.Message)
+	// Lose, if set, picks messages for the network to drop.
+	Lose func(m raft.Message) bool
 	// OnCrash is called after a node loses power.
 	OnCrash func(n *Node)
 
@@ -177,7 +183,14 @@ func (c *Cluster) Restart(n *Node) {
 	if c.check != nil {
 		cfg.OnReady = func(rd *raft.Ready) { c.check.ready(n, rd) }
 	}
-	r, err := replica.Open(cfg)
+	var r *replica.Replica
+	var e *engine.Engine
+	var err error
+	if cfg.NewSM != nil {
+		r, err = replica.Open(cfg)
+	} else if e, err = engine.Open(cfg); err == nil {
+		r = e.R
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrCrashed) {
 			c.lostPower(n)
@@ -186,7 +199,7 @@ func (c *Cluster) Restart(n *Node) {
 		c.Fail("node %d failed to recover: %v", n.ID, err)
 		return
 	}
-	n.R = r
+	n.R, n.E = r, e
 	c.Logf("node %d starts: term %d, last %d, applied %d", n.ID, r.Status().Term, r.Status().Last, r.Applied())
 	if c.check != nil {
 		c.check.restarted(n)
@@ -224,7 +237,7 @@ func (c *Cluster) CrashDuringIO(n *Node) {
 
 func (c *Cluster) lostPower(n *Node) {
 	c.Logf("node %d loses power", n.ID)
-	n.R = nil
+	n.R, n.E = nil, nil
 	n.epoch++
 	var r *rand.Rand
 	if c.Rand.Intn(2) == 0 {
@@ -241,7 +254,13 @@ func (c *Cluster) Process(n *Node) {
 	if !n.Up() {
 		return
 	}
-	out, err := n.R.Process(func(m raft.Message) { c.send(m) })
+	var out replica.Output
+	var err error
+	if n.E != nil {
+		out.Applied, err = n.E.Process(c.send)
+	} else {
+		out, err = n.R.Process(c.send)
+	}
 	if c.check != nil {
 		c.check.processed(n, out)
 	}
@@ -274,7 +293,7 @@ func (c *Cluster) send(m raft.Message) {
 		copies = 2
 	}
 	for range copies {
-		if c.cut[[2]uint64{m.From, m.To}] || c.Net.Drop > 0 && c.Rand.Float64() < c.Net.Drop {
+		if c.cut[[2]uint64{m.From, m.To}] || c.Lose != nil && c.Lose(m) || c.Net.Drop > 0 && c.Rand.Float64() < c.Net.Drop {
 			if c.OnDrop != nil {
 				c.OnDrop(m)
 			}

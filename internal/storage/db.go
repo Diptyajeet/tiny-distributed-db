@@ -475,7 +475,7 @@ func (db *DB) newIter(o IterOptions, s *Snapshot) (*Iter, error) {
 			if o.Upper != nil && bytes.Compare(f.smallest, o.Upper) >= 0 || bytes.Compare(f.largest, o.Lower) < 0 {
 				continue
 			}
-			if o.Prefix != nil && !bloomMayContain(f.t.bloom, o.Prefix) {
+			if o.Prefix != nil && db.o.BloomPrefix != nil && !bloomMayContain(f.t.bloom, o.Prefix) {
 				continue
 			}
 			use = append(use, f)
