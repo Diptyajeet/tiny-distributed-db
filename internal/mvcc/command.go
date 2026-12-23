@@ -34,6 +34,10 @@ type Txn struct {
 	Writes       []Write
 	// Checks must not have changed since Snapshot. Writes are always checked.
 	Checks []Span
+	// Drops are ranges to delete in full. The keys are found while applying,
+	// so dropping a large table does not need a large command. Each range
+	// should also be in Checks.
+	Drops []Span
 }
 
 func appendBytes(b, v []byte) []byte {
@@ -55,9 +59,11 @@ func (t *Txn) Encode() []byte {
 			b = appendBytes(append(b, 1), w.Value)
 		}
 	}
-	b = binary.AppendUvarint(b, uint64(len(t.Checks)))
-	for _, s := range t.Checks {
-		b = appendBytes(appendBytes(b, s.Start), s.End)
+	for _, spans := range [][]Span{t.Checks, t.Drops} {
+		b = binary.AppendUvarint(b, uint64(len(spans)))
+		for _, s := range spans {
+			b = appendBytes(appendBytes(b, s.Start), s.End)
+		}
 	}
 	return b
 }
@@ -119,8 +125,10 @@ func decodeTxn(b []byte) (*Txn, error) {
 		}
 		t.Writes = append(t.Writes, w)
 	}
-	for n := d.uvarint(); n > 0 && !d.bad; n-- {
-		t.Checks = append(t.Checks, Span{d.bytes(), d.bytes()})
+	for _, spans := range []*[]Span{&t.Checks, &t.Drops} {
+		for n := d.uvarint(); n > 0 && !d.bad; n-- {
+			*spans = append(*spans, Span{d.bytes(), d.bytes()})
+		}
 	}
 	if d.bad || len(d.b) > 0 {
 		return nil, errMalformed

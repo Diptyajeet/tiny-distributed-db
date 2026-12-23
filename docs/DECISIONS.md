@@ -6,7 +6,7 @@ Each entry: what, why, alternatives.
 **What:** the GitHub repo is public. **Why:** the owner approved it, and Pages on a free plan needs it. **Alternatives:** private, without a live demo.
 
 ## 2. Go 1.27, standard library first
-**What:** the current stable Go release, with the Prometheus client as the only planned dependency. **Why:** the storage engine, Raft and SQL are the point of the project. **Alternatives:** Pebble, etcd/raft and a SQL parser library, all ruled out by the brief.
+**What:** the current stable Go release, with no third-party modules. **Why:** the storage engine, Raft and SQL are the point of the project. **Alternatives:** Pebble, etcd/raft and a SQL parser library, all ruled out by the brief.
 
 ## 3. Manifest is rewritten whole
 **What:** each change to the table set writes a new manifest, syncs it and renames it into place. **Why:** one atomic rename is far easier to get right than an append-only edit log, and the table count is small. **Alternatives:** LevelDB-style version edits, which pay off only with many thousands of tables.
@@ -34,3 +34,18 @@ Each entry: what, why, alternatives.
 
 ## 11. An uncertain COMMIT is resolved through the log
 **What:** a retried `COMMIT` for a transaction this leader does not know proposes a probe instead of reading state. **Why:** the first attempt may still be in the log. A read could finish before it and wrongly report an abort. Found in review, now covered by `TestRetriedCommitIsNotFalselyAborted`. **Alternatives:** wait for all pending entries first.
+
+## 12. Every table needs a PRIMARY KEY
+**What:** `CREATE TABLE` without one is an error. **Why:** hidden row IDs need a shared counter, which would make every pair of concurrent inserts conflict. **Alternatives:** random hidden IDs.
+
+## 13. The planner is rule based, and conditions are always rechecked
+**What:** a unique lookup beats an equality prefix, which beats a range, which beats a full scan. Each row is still tested against the whole condition. **Why:** there are no table statistics, and rechecking means a planner mistake can cost speed but not correctness. **Alternatives:** a cost-based planner with statistics.
+
+## 14. DDL conflicts with concurrent writes to the table
+**What:** `CREATE INDEX` and `DROP TABLE` fail with a retryable conflict if any row changed since they started, and writers fail if the table definition changed. **Why:** otherwise a new index could miss a row. **Alternatives:** online index builds in several steps.
+
+## 15. Metrics are written by hand in the Prometheus text format
+**What:** about 100 lines of standard library code. **Why:** it keeps the project free of dependencies. **Alternatives:** the official client, which the brief allowed.
+
+## 16. The API accepts only `application/json`
+**What:** other content types get HTTP 415. **Why:** there is no authentication, and without this check any web page could make a visitor's browser send SQL to a node on localhost. **Alternatives:** tokens, planned as future work.

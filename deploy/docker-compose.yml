@@ -1,0 +1,51 @@
+# A 3-node cluster with Prometheus and Grafana, for local use only: every
+# port is bound to 127.0.0.1 because tinydb has no authentication.
+name: tinydb
+services:
+  node1:
+    image: tinydb:local
+    build: ..
+    command: [start, -config, /etc/tinydb/cluster.json, -id, "1", -data, /data, -listen-raft, "0.0.0.0:7000", -listen-http, "0.0.0.0:8001"]
+    volumes:
+      - ./cluster.docker.json:/etc/tinydb/cluster.json:ro
+      - node1:/data
+    ports: ["127.0.0.1:8001:8001"]
+    restart: unless-stopped
+  node2:
+    image: tinydb:local
+    build: ..
+    command: [start, -config, /etc/tinydb/cluster.json, -id, "2", -data, /data, -listen-raft, "0.0.0.0:7000", -listen-http, "0.0.0.0:8002"]
+    volumes:
+      - ./cluster.docker.json:/etc/tinydb/cluster.json:ro
+      - node2:/data
+    ports: ["127.0.0.1:8002:8002"]
+    restart: unless-stopped
+  node3:
+    image: tinydb:local
+    build: ..
+    command: [start, -config, /etc/tinydb/cluster.json, -id, "3", -data, /data, -listen-raft, "0.0.0.0:7000", -listen-http, "0.0.0.0:8003"]
+    volumes:
+      - ./cluster.docker.json:/etc/tinydb/cluster.json:ro
+      - node3:/data
+    ports: ["127.0.0.1:8003:8003"]
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes: ["./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tinydb.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
+volumes:
+  node1:
+  node2:
+  node3:

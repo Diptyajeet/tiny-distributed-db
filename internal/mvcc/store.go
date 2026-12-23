@@ -137,7 +137,12 @@ func (s *Store) applyTxn(index uint64, t *Txn, b *storage.Batch) (Result, error)
 			b.Put(versionKey(w.Key, index), append([]byte{1}, w.Value...))
 		}
 	}
-	if len(t.Writes) > 0 {
+	for _, d := range t.Drops {
+		if err := s.dropRange(d, index, b); err != nil {
+			return Result{}, err
+		}
+	}
+	if len(t.Writes)+len(t.Drops) > 0 {
 		s.newest.Store(index)
 	}
 	if t.Session != 0 {
@@ -145,6 +150,18 @@ func (s *Store) applyTxn(index uint64, t *Txn, b *storage.Batch) (Result, error)
 		putSession(b, t.Session, &Session{Seq: t.Seq, Version: index, Reply: t.Reply, lastUse: index})
 	}
 	return Result{Version: index}, nil
+}
+
+// dropRange writes a tombstone for every live key in sp.
+func (s *Store) dropRange(sp Span, index uint64, b *storage.Batch) error {
+	r := &Reader{s.db.NewSnapshot(), index}
+	defer r.Close()
+	c := r.cursor(sp.Start, sp.End)
+	for c.ok {
+		b.Put(versionKey(c.key, index), []byte{0})
+		c.next()
+	}
+	return c.close()
 }
 
 // changedSince reports whether any version newer than snapshot exists in sp.

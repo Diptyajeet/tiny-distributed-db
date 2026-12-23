@@ -16,6 +16,7 @@ type Tx struct {
 	order    []string // sorted keys of writes
 	undo     []undo
 	checks   []Span
+	drops    []Span
 	size     int
 	// TrackReads records every key and range read, so that commit fails if any
 	// of them changed. Single-statement writes use it: the statement then acts
@@ -27,6 +28,7 @@ type undo struct {
 	key  string
 	old  Write
 	had  bool
+	drop bool // undoes DropRange instead of a write
 	size int
 }
 
@@ -78,7 +80,7 @@ func (t *Tx) Get(key []byte) ([]byte, bool, error) {
 func (t *Tx) set(w Write) {
 	k := string(w.Key)
 	old, had := t.writes[k]
-	t.undo = append(t.undo, undo{k, old, had, t.size})
+	t.undo = append(t.undo, undo{key: k, old: old, had: had, size: t.size})
 	if !had {
 		i, _ := slices.BinarySearch(t.order, k)
 		t.order = slices.Insert(t.order, i, k)
@@ -92,7 +94,19 @@ func (t *Tx) Delete(key []byte)   { t.set(Write{Key: key, Delete: true}) }
 
 // Size approximates the bytes written so far, including overwritten values.
 func (t *Tx) Size() int      { return t.size }
-func (t *Tx) ReadOnly() bool { return len(t.writes) == 0 }
+func (t *Tx) ReadOnly() bool { return len(t.writes) == 0 && len(t.drops) == 0 }
+
+// DropRange deletes everything in sp at commit. This transaction itself keeps
+// seeing the range, so the caller must stop using it.
+func (t *Tx) DropRange(sp Span) {
+	from, _ := slices.BinarySearch(t.order, string(sp.Start))
+	to, _ := slices.BinarySearch(t.order, string(sp.End))
+	for _, k := range t.order[from:to] { // nothing written here may outlive the drop
+		t.Delete([]byte(k))
+	}
+	t.undo = append(t.undo, undo{drop: true, size: t.size})
+	t.drops = append(t.drops, sp)
+}
 
 // Mark returns a position for Undo, which is how a failed statement leaves
 // the rest of its transaction intact.
@@ -103,6 +117,10 @@ func (t *Tx) Undo(mark int) {
 		u := t.undo[len(t.undo)-1]
 		t.undo = t.undo[:len(t.undo)-1]
 		t.size = u.size
+		if u.drop {
+			t.drops = t.drops[:len(t.drops)-1]
+			continue
+		}
 		if u.had {
 			t.writes[u.key] = u.old
 			continue
@@ -169,7 +187,7 @@ func (t *Tx) Scan(lo, hi []byte, fn func(key, val []byte) (bool, error)) error {
 
 // Txn builds the commit request.
 func (t *Tx) Txn(session, seq uint64, reply []byte) *Txn {
-	c := &Txn{Snapshot: t.Snapshot, Session: session, Seq: seq, Reply: reply, Checks: t.checks}
+	c := &Txn{Snapshot: t.Snapshot, Session: session, Seq: seq, Reply: reply, Checks: t.checks, Drops: t.drops}
 	for _, k := range t.order {
 		c.Writes = append(c.Writes, t.writes[k])
 	}
