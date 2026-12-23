@@ -49,3 +49,12 @@ Each entry: what, why, alternatives.
 
 ## 16. The API accepts only `application/json`
 **What:** other content types get HTTP 415. **Why:** there is no authentication, and without this check any web page could make a visitor's browser send SQL to a node on localhost. **Alternatives:** tokens, planned as future work.
+
+## 17. Requests with an `Origin` header are refused
+**What:** the API answers them with HTTP 403. **Why:** a web page can point its own host name at 127.0.0.1, which gets around the content type check in entry 16. Browsers always add this header to a POST, and other clients do not. **Alternatives:** checking the `Host` header against a list, which needs configuration.
+
+## 18. The demo logic is Go, tested without a browser
+**What:** sessions, guided tours and replay live in `internal/demo`, and `web/app.js` only draws. **Why:** the tours can be tested on hundreds of seeds with `go test`, and the page cannot drift from what the database does. **Alternatives:** tours scripted in JavaScript.
+
+## 19. The browser test has no dependencies
+**What:** `test/browser/demo.mjs` drives Chrome through its DevTools protocol, using only what Node includes. **Why:** it keeps the project free of packages. **Alternatives:** Playwright, which is more robust but downloads its own browsers.
